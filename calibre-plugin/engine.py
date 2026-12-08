@@ -544,12 +544,25 @@ def sync_mtp(dev, cache, keep_all=False):
     fsc = dev.filesystem_cache
     storage = fsc.storage(getattr(dev, "_main_id", None)) or fsc.entries[0]
 
-    found, books = [], []
+    found, books, skipped = [], [], []
 
     def walk(names):
-        for name, is_folder in _mtp_list(dev, storage, names):
+        try:
+            entries = _mtp_list(dev, storage, names)
+        except Exception as e:  # noqa
+            # One unreadable folder (e.g. a KFX book's .sdr/assets on a
+            # Scribe over MTP) must not abort the whole import.
+            skipped.append("/".join(names))
+            print("Kindle Reading Dashboard: skipping MTP folder %s: %s"
+                  % ("/".join(names), e))
+            return
+        in_sdr = names[-1].endswith(".sdr")
+        for name, is_folder in entries:
             if is_folder:
-                walk(names + (name,))
+                # Sidecars sit directly in <book>.sdr; its subfolders
+                # (assets/, ...) hold no reading data.
+                if not in_sdr:
+                    walk(names + (name,))
             elif name.endswith(SIDECAR_EXTS):
                 found.append(names + (name,))
             elif not any(n.endswith(".sdr") for n in names):
@@ -559,12 +572,23 @@ def sync_mtp(dev, cache, keep_all=False):
     save_book_list(cache, books)
     keep = set(drop_orphans(["/".join(n[1:]) for n in found], books, keep_all))
     found = [n for n in found if "/".join(n[1:]) in keep]
+    copied = 0
     for names in found:
         local = os.path.join(docs, *names[1:])
         os.makedirs(os.path.dirname(local), exist_ok=True)
-        with open(local, "wb") as f:
-            dev.get_file_by_name(f, storage, *names)
-    return len(found)
+        try:
+            with open(local, "wb") as f:
+                dev.get_file_by_name(f, storage, *names)
+            copied += 1
+        except Exception as e:  # noqa
+            skipped.append("/".join(names))
+            print("Kindle Reading Dashboard: skipping MTP file %s: %s"
+                  % ("/".join(names), e))
+            try:
+                os.remove(local)
+            except OSError:
+                pass
+    return copied
 
 
 def _scan_for_kindle_documents():

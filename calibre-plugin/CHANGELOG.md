@@ -4,6 +4,9 @@ One `## X.Y.Z` section per release. The release workflow uses the matching
 section as the GitHub release notes, and `tools/mobileread_update.py` builds
 the MobileRead "Version History" from the first line of each section.
 
+## 1.4.3
+- Fixed MTP import stopping at the first book with an `assets` folder inside its `.sdr` (reported on a Kindle Scribe, macOS: "Could not find folder named: documents/<book>.sdr/assets"). The plugin no longer opens folders inside `.sdr` (they hold no reading data), and a folder or file the Kindle refuses to list or send is now skipped instead of aborting the whole import.
+
 ## 1.4.2
 - Fixed MTP import failing with "KeyError: 'modified'" on some Kindles (reported on a Scribe 3): a few files on the device have no modification date, and Calibre's folder listing stopped at them. The plugin now lists folders without needing that date.
 
